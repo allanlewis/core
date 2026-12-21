@@ -18,7 +18,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
 
 from .coordinator import YotoConfigEntry, YotoDataUpdateCoordinator
-from .entity import YotoPlayerEntity
+from .entity import YotoEntity
 
 PARALLEL_UPDATES = 0
 
@@ -40,6 +40,7 @@ class YotoSensorEntityDescription(SensorEntityDescription):
     """Describes a Yoto sensor entity."""
 
     value_fn: Callable[[YotoPlayer], StateType]
+    keep_value_when_offline: bool = False
 
 
 SENSORS: tuple[YotoSensorEntityDescription, ...] = (
@@ -50,6 +51,7 @@ SENSORS: tuple[YotoSensorEntityDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda player: player.status.battery_level_percentage,
+        keep_value_when_offline=True,
     ),
     YotoSensorEntityDescription(
         key="card_insertion_state",
@@ -94,7 +96,7 @@ async def async_setup_entry(
     _add_players()
 
 
-class YotoSensor(YotoPlayerEntity, SensorEntity):
+class YotoSensor(YotoEntity, SensorEntity):
     """Representation of a Yoto player sensor."""
 
     entity_description: YotoSensorEntityDescription
@@ -109,6 +111,18 @@ class YotoSensor(YotoPlayerEntity, SensorEntity):
         super().__init__(coordinator, player)
         self.entity_description = description
         self._attr_unique_id = f"{player.id}_{description.key}"
+
+    @property
+    @override
+    def available(self) -> bool:
+        """Return if the sensor is available."""
+        return super().available and (
+            bool(self.player.is_online)
+            or (
+                self.entity_description.keep_value_when_offline
+                and self.native_value is not None
+            )
+        )
 
     @property
     @override
